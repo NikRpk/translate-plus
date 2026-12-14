@@ -131,16 +131,19 @@
       try {
         const r = await viaDevice(texts, src, lang);
         used = "device";
-        return r;
+        lastError = "";
+        return { out: r };
       } catch (e) {
         used = "fallback";
         lastError = e.message;
       }
     } else used = "online";
     try {
-      return await chrome.runtime.sendMessage({ type: "tr", texts, target: lang, src });
+      const r = await chrome.runtime.sendMessage({ type: "tr", texts, target: lang, src });
+      if (Array.isArray(r)) return { out: r };
+      return r || { out: null, error: "No response from background" };
     } catch (e) {
-      return null;
+      return { out: null, error: e.message || "Could not reach extension" };
     }
   }
 
@@ -218,16 +221,26 @@
     busy(1);
     try {
       let idx = 0;
-      let chunkSize = 12;
+      let chunkSize = 15;
       while (idx < uniq.length) {
         if (!on || dead || my !== gen) return;
         const part = uniq.slice(idx, idx + chunkSize);
         idx += part.length;
-        chunkSize = 24;
+        chunkSize = 25;
 
-        const res = await translate(part);
-        if (!on || dead || my !== gen || !res) return;
+        const r = await translate(part);
+        if (!on || dead || my !== gen) return;
+        if (!r || !r.out) {
+          lastError = (r && r.error) || "Translation failed";
+          status({ err: lastError });
+          return;
+        }
+        if (lastError && used === "online") {
+          lastError = "";
+          status({ err: "" });
+        }
 
+        const res = r.out;
         for (let j = 0; j < part.length; j++) {
           const tr = res[j];
           if (!tr) continue;
@@ -281,9 +294,10 @@
     if (on || dead) return;
     on = true;
     gen++;
+    lastError = "";
     progDone = 0;
     progTotal = 0;
-    status({ on: true, pct: 0 });
+    status({ on: true, pct: 0, err: "" });
     run(document.body || document.documentElement);
     observer = new MutationObserver((muts) => {
       for (const m of muts) {
@@ -301,6 +315,7 @@
     if (!on) return;
     on = false;
     gen++;
+    lastError = "";
     if (observer) observer.disconnect();
     observer = null;
     clearTimeout(timer);
@@ -310,7 +325,7 @@
     progTotal = 0;
     pillShow(false);
     restore();
-    status({ on: false, busyReset: true });
+    status({ on: false, busyReset: true, err: "" });
   }
 
   function onMessage(m, s, send) {

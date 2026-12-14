@@ -23,6 +23,10 @@ function paint(used, err) {
   $("e-device").className = engine === "device" ? "sel" : "";
   if (on && engine === "device" && used === "fallback")
     show("On-device failed: " + (err || "unknown") + ". Used online.", true);
+  else if (on && err)
+    show(err, true);
+  else if (note.className === "err" && !note.textContent.startsWith("Reload this page"))
+    show("");
 }
 function show(t, err) { note.textContent = t; note.className = err ? "err" : ""; }
 

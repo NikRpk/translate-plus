@@ -16,6 +16,7 @@
   ],
   "host_permissions": [
     "<all_urls>",
+    "https://clients5.google.com/*",
     "https://translate.googleapis.com/*"
   ],
   "background": {
