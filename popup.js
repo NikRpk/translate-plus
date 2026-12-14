@@ -8,15 +8,17 @@ const LANGS = [
 const $ = (id) => document.getElementById(id);
 const src = $("src"), lang = $("lang"), sw = $("sw"), note = $("note");
 let tabId, on = false, busy = 0, engine = "online";
+let seq = 0, busyAction = 0;
 
 src.innerHTML = '<option value="auto">Detect language</option>' + LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join("");
 lang.innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join("");
 
 function paint(used, err) {
+  const showBusy = on && busy > 0;
   sw.className = "sw" + (on ? " on" : "");
   $("state").textContent = on ? "Translation on" : "Translation off";
-  $("spin").className = "spin" + (busy > 0 ? " show" : "");
-  $("sub").textContent = busy > 0 ? "Translating..." : on ? "This site stays translated" : "Click to translate this page";
+  $("spin").className = "spin" + (showBusy ? " show" : "");
+  $("sub").textContent = showBusy ? "Translating..." : on ? "This site stays translated" : "Click to translate this page";
   $("e-online").className = engine === "online" ? "sel" : "";
   $("e-device").className = engine === "device" ? "sel" : "";
   if (on && engine === "device" && used === "fallback")
@@ -25,10 +27,14 @@ function paint(used, err) {
 function show(t, err) { note.textContent = t; note.className = err ? "err" : ""; }
 
 async function poll() {
+  if (!tabId || busyAction > 0) return;
+  const mine = seq;
   const r = await chrome.runtime.sendMessage({ type: "state", tabId });
+  if (mine !== seq || busyAction > 0) return;
   on = !!r.on;
   busy = r.busy || 0;
   if (r.unreachable) show("Reload this page once. It cannot be reached yet.", true);
+  else if (note.className === "err" && note.textContent.startsWith("Reload this page")) show("");
   paint(r.used, r.err);
 }
 
@@ -71,29 +77,66 @@ async function prepareDevice() {
     show("On-device failed: " + e.message, true);
     return false;
   } finally {
-    $("spin").className = "spin";
+    paint();
   }
 }
 
 sw.onclick = async () => {
-  on = !on;
-  paint();
-  if (on && engine === "device") await prepareDevice();
-  await chrome.runtime.sendMessage({ type: "setTab", tabId, on });
+  seq++;
+  busyAction++;
+  try {
+    on = !on;
+    if (!on) busy = 0;
+    paint();
+    if (on && engine === "device") await prepareDevice();
+    await chrome.runtime.sendMessage({ type: "setTab", tabId, on });
+  } finally {
+    busyAction--;
+    await poll();
+  }
 };
 
 async function setEngine(e) {
-  if (e === "device" && !(await prepareDevice())) e = "online";
-  engine = e;
-  await chrome.storage.local.set({ engine });
-  paint();
-  reapply();
+  seq++;
+  busyAction++;
+  try {
+    if (e === "device" && !(await prepareDevice())) e = "online";
+    engine = e;
+    await chrome.storage.local.set({ engine });
+    paint();
+    await reapply();
+  } finally {
+    busyAction--;
+    await poll();
+  }
 }
 $("e-online").onclick = () => setEngine("online");
 $("e-device").onclick = () => setEngine("device");
 
-src.onchange = async () => { await chrome.storage.local.set({ src: src.value }); if (engine === "device") await prepareDevice(); reapply(); };
-lang.onchange = async () => { await chrome.storage.local.set({ lang: lang.value }); if (engine === "device") await prepareDevice(); reapply(); };
+src.onchange = async () => {
+  seq++;
+  busyAction++;
+  try {
+    await chrome.storage.local.set({ src: src.value });
+    if (engine === "device") await prepareDevice();
+    await reapply();
+  } finally {
+    busyAction--;
+    await poll();
+  }
+};
+lang.onchange = async () => {
+  seq++;
+  busyAction++;
+  try {
+    await chrome.storage.local.set({ lang: lang.value });
+    if (engine === "device") await prepareDevice();
+    await reapply();
+  } finally {
+    busyAction--;
+    await poll();
+  }
+};
 
 if (!("Translator" in self)) {
   const b = $("e-device");

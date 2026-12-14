@@ -1,4 +1,4 @@
-# Intact Translate
+# Translate+
 
 A Chrome extension that translates the words on a page. It does not touch buttons, forms or scripts. You can switch it on and off without reloading.
 
@@ -9,7 +9,7 @@ A Chrome extension that translates the words on a page. It does not touch button
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked**.
 5. Pick the extension folder.
-6. Click the puzzle icon in the toolbar. Click the pin next to Intact Translate.
+6. Click the puzzle icon in the toolbar. Click the pin next to Translate+.
 
 If you change the files later, click the reload arrow on the extension card. Then reload the web page once.
 
@@ -28,7 +28,7 @@ Engine "On-device" is greyed out on this Mac. Your company's Chrome settings hid
 
 Chrome and Safari translate by rewriting the page itself. They replace parts of it. Buttons then lose their code, and a form or checkout stops working. Often you must reload to fix it. A reload can also break a multi-step form.
 
-Intact Translate changes only the text you read. It never replaces, moves or copies a button, link or field. The page code stays the same, so everything keeps working.
+Translate+ changes only the text you read. It never replaces, moves or copies a button, link or field. The page code stays the same, so everything keeps working.
 
 It also watches for new text. Menus and pop-ups that appear later are translated too. Switching off puts every original word back.
 

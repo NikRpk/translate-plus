@@ -1,11 +1,16 @@
 // Changes only the TEXT of words (text nodes and a few labels).
 // Never replaces, moves or clones page elements, so buttons and scripts keep working.
 (() => {
+  if (window.__tplusCleanup) {
+    try { window.__tplusCleanup(); } catch (e) {}
+  }
+
   const SKIP = "script,style,noscript,code,pre,textarea,svg,[contenteditable=''],[contenteditable='true'],[translate='no'],.notranslate";
   const ATTRS = ["placeholder", "title", "aria-label", "alt"];
   const BTN = "input[type=button],input[type=submit],input[type=reset]";
   const ATTR_SEL = "[placeholder],[title],[aria-label],[alt]," + BTN;
 
+  let dead = false;
   let on = false;
   let gen = 0;
   let observer = null;
@@ -14,18 +19,20 @@
   const rec = new WeakMap();
   const touched = new Set();
   let queue = new Set();
-  const translators = new Map();
 
   const read = (n, a) => (a ? n.getAttribute(a) : n.nodeValue);
   const write = (n, a, v) => (a ? n.setAttribute(a, v) : (n.nodeValue = v));
   const key = (a) => a || "#";
-  const status = (m) => chrome.runtime.sendMessage({ type: "status", ...m }).catch(() => {});
+  const status = (m) => {
+    if (dead) return;
+    try { chrome.runtime.sendMessage({ type: "status", ...m }).catch(() => {}); } catch (e) {}
+  };
 
   // ---- small spinner in the page corner (top frame only, never takes clicks) ----
   let pill = null;
   function pillShow(show) {
     if (window !== window.top) return;
-    if (show && !pill) {
+    if (show && !pill && !dead) {
       const host = document.createElement("div");
       host.style.cssText = "all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647;pointer-events:none";
       const root = host.attachShadow({ mode: "closed" });
@@ -45,7 +52,7 @@
   let busyCount = 0;
   function busy(d) {
     busyCount = Math.max(0, busyCount + d);
-    pillShow(busyCount > 0);
+    pillShow(on && busyCount > 0);
     status({ busy: d });
   }
 
@@ -97,7 +104,11 @@
         lastError = e.message;
       }
     } else used = "online";
-    return chrome.runtime.sendMessage({ type: "tr", texts, target: lang, src });
+    try {
+      return await chrome.runtime.sendMessage({ type: "tr", texts, target: lang, src });
+    } catch (e) {
+      return null;
+    }
   }
 
   // ---- collect, translate, apply ----
@@ -122,7 +133,7 @@
   }
 
   async function run(root) {
-    if (!on) return;
+    if (!on || dead) return;
     const my = gen;
     const list = [];
     slots(root, list);
@@ -141,9 +152,9 @@
     try {
       res = await translate(uniq);
     } finally {
-      busy(-1);
+      if (my === gen && !dead) busy(-1);
     }
-    if (!on || my !== gen || !res) return;
+    if (!on || dead || my !== gen || !res) return;
     const map = new Map(uniq.map((u, i) => [u, res[i]]));
     for (const [n, a, cur] of todo) {
       if (read(n, a) !== cur) continue;
@@ -183,7 +194,7 @@
   }
 
   function start() {
-    if (on) return;
+    if (on || dead) return;
     on = true;
     gen++;
     status({ on: true });
@@ -208,11 +219,14 @@
     observer = null;
     clearTimeout(timer);
     queue = new Set();
+    busyCount = 0;
+    pillShow(false);
     restore();
-    status({ on: false });
+    status({ on: false, busyReset: true });
   }
 
-  chrome.runtime.onMessage.addListener((m, s, send) => {
+  function onMessage(m, s, send) {
+    if (dead) return;
     if (m.type === "get") send({ on, used, err: lastError });
     else if (m.type === "set") {
       if (m.on) start();
@@ -221,11 +235,43 @@
       detectLang().then((l) => send(l));
       return true;
     }
-  });
+  }
+  chrome.runtime.onMessage.addListener(onMessage);
 
-  (async () => {
-    const host = await chrome.runtime.sendMessage({ type: "host" });
-    const { sites = {} } = await chrome.storage.local.get("sites");
-    if (host && sites[host]) start();
-  })();
+  async function syncWithSite() {
+    if (dead) return;
+    try {
+      let host = window === window.top ? location.hostname : "";
+      if (!host) host = await chrome.runtime.sendMessage({ type: "host" });
+      const { sites = {} } = await chrome.storage.local.get("sites");
+      if (dead) return;
+      if (host && sites[host]) {
+        if (!on) start();
+        else status({ on: true });
+      } else if (on) {
+        stop();
+      }
+    } catch (e) {}
+  }
+
+  function onPageShow(e) {
+    if (e.persisted) syncWithSite();
+  }
+  window.addEventListener("pageshow", onPageShow);
+
+  window.__tplusCleanup = () => {
+    dead = true;
+    on = false;
+    gen++;
+    if (observer) observer.disconnect();
+    observer = null;
+    clearTimeout(timer);
+    queue = new Set();
+    busyCount = 0;
+    pillShow(false);
+    window.removeEventListener("pageshow", onPageShow);
+    try { chrome.runtime.onMessage.removeListener(onMessage); } catch (e) {}
+  };
+
+  syncWithSite();
 })();

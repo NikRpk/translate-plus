@@ -1,12 +1,12 @@
-# Intact Translate
+# Translate+
 
 A lightweight Manifest V3 Chrome extension that translates webpage text **in place** without altering DOM structure, event listeners, buttons, forms, or scripts. Toggle translation on and off instantly with no page reload.
 
-## Why Intact Translate?
+## Why Translate+?
 
 Built-in browser translators often rewrite or replace DOM elements, which can break JavaScript event handlers, multi-step checkouts, and interactive forms.
 
-**Intact Translate** updates only text nodes and a small set of readable attributes (`placeholder`, `title`, `aria-label`, `alt`, and button `value`). Original strings are stored in a `WeakMap` and restored cleanly when you toggle it off.
+**Translate+** updates only text nodes and a small set of readable attributes (`placeholder`, `title`, `aria-label`, `alt`, and button `value`). Original strings are stored in a `WeakMap` and restored cleanly when you toggle it off.
 
 ## Features
 
@@ -24,7 +24,7 @@ Built-in browser translators often rewrite or replace DOM elements, which can br
 2. Open `chrome://extensions` in Chrome.
 3. Enable **Developer mode** (top right).
 4. Click **Load unpacked** and select this folder.
-5. Pin **Intact Translate** from the extensions toolbar menu.
+5. Pin **Translate+** from the extensions toolbar menu.
 
 See [`INSTRUCTIONS.md`](INSTRUCTIONS.md) for a plain-language user guide and privacy notes.
 

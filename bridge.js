@@ -1,5 +1,7 @@
 // Runs inside the page itself so Chrome's built-in Translator API is available.
 (() => {
+  if (window.__tplusBridge) return;
+  window.__tplusBridge = true;
   const cache = {};
   addEventListener("st-req", async (e) => {
     const { id, op, texts, from, to, sample } = JSON.parse(e.detail);
