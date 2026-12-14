@@ -28,8 +28,25 @@
     try { chrome.runtime.sendMessage({ type: "status", ...m }).catch(() => {}); } catch (e) {}
   };
 
-  // ---- small spinner in the page corner (top frame only, never takes clicks) ----
+  // ---- small progress toast in the page corner (top frame only, never takes clicks) ----
   let pill = null;
+  let pillPct = null;
+  let pillFill = null;
+  let progDone = 0;
+  let progTotal = 0;
+
+  function currentPct() {
+    if (!progTotal) return 0;
+    return Math.min(100, Math.round((progDone / progTotal) * 100));
+  }
+
+  function pillUpdate() {
+    if (!pill || !pillPct || !pillFill) return;
+    const pct = currentPct();
+    pillPct.textContent = pct + "%";
+    pillFill.style.width = pct + "%";
+  }
+
   function pillShow(show) {
     if (window !== window.top) return;
     if (show && !pill && !dead) {
@@ -38,22 +55,38 @@
       const root = host.attachShadow({ mode: "closed" });
       root.innerHTML =
         "<style>@keyframes s{to{transform:rotate(360deg)}}" +
-        ".p{display:flex;align-items:center;gap:8px;font:500 13px -apple-system,sans-serif;color:#fff;" +
-        "background:#2F6FC9;padding:8px 14px;border-radius:20px;box-shadow:0 4px 14px rgba(0,0,0,.25)}" +
-        ".r{width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:s .7s linear infinite}</style>" +
-        "<div class='p'><div class='r'></div>Translating...</div>";
+        ".p{display:flex;flex-direction:column;gap:5px;min-width:154px;font:500 13px -apple-system,sans-serif;color:#fff;" +
+        "background:#2F6FC9;padding:8px 14px;border-radius:14px;box-shadow:0 4px 14px rgba(0,0,0,.25);font-variant-numeric:tabular-nums}" +
+        ".row{display:flex;align-items:center;justify-content:space-between;gap:10px}" +
+        ".l{display:flex;align-items:center;gap:8px}" +
+        ".r{width:14px;height:14px;flex:none;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:s .7s linear infinite}" +
+        ".pct{font-size:12px;font-weight:600;opacity:.92}" +
+        ".bar{height:3px;background:rgba(255,255,255,.24);border-radius:99px;overflow:hidden}" +
+        ".fill{height:100%;width:0%;background:#FF9900;border-radius:99px;transition:width .2s ease}</style>" +
+        "<div class='p'><div class='row'><div class='l'><div class='r'></div><span>Translating...</span></div><span class='pct'>0%</span></div><div class='bar'><div class='fill'></div></div></div>";
+      pillPct = root.querySelector(".pct");
+      pillFill = root.querySelector(".fill");
       document.documentElement.appendChild(host);
       pill = host;
+      pillUpdate();
+    } else if (show && pill) {
+      pillUpdate();
     } else if (!show && pill) {
       pill.remove();
       pill = null;
+      pillPct = null;
+      pillFill = null;
     }
   }
   let busyCount = 0;
   function busy(d) {
     busyCount = Math.max(0, busyCount + d);
+    if (busyCount === 0) {
+      progDone = 0;
+      progTotal = 0;
+    }
     pillShow(on && busyCount > 0);
-    status({ busy: d });
+    status({ busy: d, pct: busyCount > 0 ? currentPct() : 0 });
   }
 
   // ---- page language + on-device engine (talks to bridge.js in the page) ----
@@ -111,7 +144,7 @@
     }
   }
 
-  // ---- collect, translate, apply ----
+  // ---- collect, prioritize viewport-first, translate in chunks, apply ----
   function slots(root, list) {
     if (root.nodeType === 3) {
       const p = root.parentElement;
@@ -132,41 +165,92 @@
     }
   }
 
+  function prioritize(todo) {
+    if (todo.length <= 12) return todo;
+    const vh = window.innerHeight || 800;
+    const cacheRect = new Map();
+    const visible = [];
+    const rest = [];
+    for (const item of todo) {
+      const el = item[1] ? item[0] : item[0].parentElement;
+      let near = false;
+      if (el) {
+        let v = cacheRect.get(el);
+        if (v === undefined) {
+          const r = el.getBoundingClientRect();
+          v = (r.width > 0 || r.height > 0) && r.bottom > -200 && r.top < vh * 1.5;
+          cacheRect.set(el, v);
+        }
+        near = v;
+      }
+      if (near) visible.push(item);
+      else rest.push(item);
+    }
+    return visible.concat(rest);
+  }
+
   async function run(root) {
     if (!on || dead) return;
     const my = gen;
     const list = [];
     slots(root, list);
-    const todo = [];
+    const raw = [];
     for (const [n, a] of list) {
       const cur = read(n, a);
       if (!cur || !/\p{L}/u.test(cur)) continue;
       const s = (rec.get(n) || {})[key(a)];
       if (s && s.out === cur) continue;
-      todo.push([n, a, cur]);
+      raw.push([n, a, cur]);
     }
-    if (!todo.length) return;
-    const uniq = [...new Set(todo.map((t) => t[2].trim()))];
+    if (!raw.length) return;
+
+    const todo = prioritize(raw);
+    const byText = new Map();
+    for (const item of todo) {
+      const k = item[2].trim();
+      let arr = byText.get(k);
+      if (!arr) byText.set(k, (arr = []));
+      arr.push(item);
+    }
+    const uniq = [...byText.keys()];
+
+    progTotal += uniq.length;
     busy(1);
-    let res;
     try {
-      res = await translate(uniq);
+      let idx = 0;
+      let chunkSize = 12;
+      while (idx < uniq.length) {
+        if (!on || dead || my !== gen) return;
+        const part = uniq.slice(idx, idx + chunkSize);
+        idx += part.length;
+        chunkSize = 24;
+
+        const res = await translate(part);
+        if (!on || dead || my !== gen || !res) return;
+
+        for (let j = 0; j < part.length; j++) {
+          const tr = res[j];
+          if (!tr) continue;
+          const items = byText.get(part[j]);
+          if (!items) continue;
+          for (const [n, a, cur] of items) {
+            if (read(n, a) !== cur) continue;
+            const out = cur.match(/^\s*/)[0] + tr + cur.match(/\s*$/)[0];
+            let o = rec.get(n);
+            if (!o) rec.set(n, (o = {}));
+            const prev = o[key(a)];
+            o[key(a)] = { orig: prev && prev.out === cur ? prev.orig : cur, out };
+            touched.add(n);
+            if (out !== cur) write(n, a, out);
+          }
+        }
+
+        progDone += part.length;
+        pillUpdate();
+        status({ pct: currentPct() });
+      }
     } finally {
       if (my === gen && !dead) busy(-1);
-    }
-    if (!on || dead || my !== gen || !res) return;
-    const map = new Map(uniq.map((u, i) => [u, res[i]]));
-    for (const [n, a, cur] of todo) {
-      if (read(n, a) !== cur) continue;
-      const tr = map.get(cur.trim());
-      if (!tr) continue;
-      const out = cur.match(/^\s*/)[0] + tr + cur.match(/\s*$/)[0];
-      let o = rec.get(n);
-      if (!o) rec.set(n, (o = {}));
-      const prev = o[key(a)];
-      o[key(a)] = { orig: prev && prev.out === cur ? prev.orig : cur, out };
-      touched.add(n);
-      if (out !== cur) write(n, a, out);
     }
   }
 
@@ -197,7 +281,9 @@
     if (on || dead) return;
     on = true;
     gen++;
-    status({ on: true });
+    progDone = 0;
+    progTotal = 0;
+    status({ on: true, pct: 0 });
     run(document.body || document.documentElement);
     observer = new MutationObserver((muts) => {
       for (const m of muts) {
@@ -220,6 +306,8 @@
     clearTimeout(timer);
     queue = new Set();
     busyCount = 0;
+    progDone = 0;
+    progTotal = 0;
     pillShow(false);
     restore();
     status({ on: false, busyReset: true });
@@ -268,6 +356,8 @@
     clearTimeout(timer);
     queue = new Set();
     busyCount = 0;
+    progDone = 0;
+    progTotal = 0;
     pillShow(false);
     window.removeEventListener("pageshow", onPageShow);
     try { chrome.runtime.onMessage.removeListener(onMessage); } catch (e) {}

@@ -7,7 +7,7 @@ const LANGS = [
 ];
 const $ = (id) => document.getElementById(id);
 const src = $("src"), lang = $("lang"), sw = $("sw"), note = $("note");
-let tabId, on = false, busy = 0, engine = "online";
+let tabId, on = false, busy = 0, pct = 0, engine = "online";
 let seq = 0, busyAction = 0;
 
 src.innerHTML = '<option value="auto">Detect language</option>' + LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join("");
@@ -18,7 +18,7 @@ function paint(used, err) {
   sw.className = "sw" + (on ? " on" : "");
   $("state").textContent = on ? "Translation on" : "Translation off";
   $("spin").className = "spin" + (showBusy ? " show" : "");
-  $("sub").textContent = showBusy ? "Translating..." : on ? "This site stays translated" : "Click to translate this page";
+  $("sub").textContent = showBusy ? (pct > 0 ? `Translating... ${pct}%` : "Translating...") : on ? "This site stays translated" : "Click to translate this page";
   $("e-online").className = engine === "online" ? "sel" : "";
   $("e-device").className = engine === "device" ? "sel" : "";
   if (on && engine === "device" && used === "fallback")
@@ -33,6 +33,7 @@ async function poll() {
   if (mine !== seq || busyAction > 0) return;
   on = !!r.on;
   busy = r.busy || 0;
+  pct = r.pct || 0;
   if (r.unreachable) show("Reload this page once. It cannot be reached yet.", true);
   else if (note.className === "err" && note.textContent.startsWith("Reload this page")) show("");
   paint(r.used, r.err);
@@ -86,7 +87,7 @@ sw.onclick = async () => {
   busyAction++;
   try {
     on = !on;
-    if (!on) busy = 0;
+    if (!on) { busy = 0; pct = 0; }
     paint();
     if (on && engine === "device") await prepareDevice();
     await chrome.runtime.sendMessage({ type: "setTab", tabId, on });

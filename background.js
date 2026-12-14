@@ -157,16 +157,27 @@ chrome.runtime.onMessage.addListener((m, sender, send) => {
   }
   if (m.type === "status" && sender.tab) {
     const id = sender.tab.id;
-    const t = (tabs[id] = tabs[id] || { on: false, busy: 0 });
+    const t = (tabs[id] = tabs[id] || { on: false, busy: 0, pct: 0 });
     if (typeof m.on === "boolean" && sender.frameId === 0) t.on = m.on;
-    if (m.busyReset) t.busy = 0;
-    else if (m.busy) t.busy = Math.max(0, (t.busy || 0) + m.busy);
-    if (!t.on) t.busy = 0;
+    if (m.busyReset) {
+      t.busy = 0;
+      t.pct = 0;
+    } else if (m.busy) {
+      t.busy = Math.max(0, (t.busy || 0) + m.busy);
+    }
+    if (typeof m.pct === "number" && sender.frameId === 0) t.pct = m.pct;
+    if (!t.on || !t.busy) {
+      if (!t.on) t.busy = 0;
+      t.pct = 0;
+    }
     badge(id);
     return false;
   }
   if (m.type === "state") {
-    getState(m.tabId).then((s) => send({ ...s, busy: s.on ? ((tabs[m.tabId] || {}).busy || 0) : 0 }));
+    getState(m.tabId).then((s) => {
+      const t = tabs[m.tabId] || {};
+      send({ ...s, busy: s.on ? (t.busy || 0) : 0, pct: s.on && t.busy ? (t.pct || 0) : 0 });
+    });
     return true;
   }
   if (m.type === "detect") {
