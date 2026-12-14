@@ -1,0 +1,67 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --blue:#2F6FC9; --orange:#FF9900; --ink:#1a1f2b; --mute:#6b7280; --line:#e5e7eb; --soft:#f6f7f9; }
+  * { box-sizing: border-box; }
+  body { margin:0; width:320px; font:13px -apple-system,"SF Pro Text",system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line); }
+  header img { width:32px; height:32px; border-radius:8px; }
+  header b { font-size:15px; display:block; font-weight:650; }
+  header span { font-size:11px; color:var(--mute); }
+  main { padding:16px; }
+  .row { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-radius:10px;
+         background:var(--soft); }
+  .row strong { font-size:14px; font-weight:600; }
+  .row small { display:flex; align-items:center; gap:6px; color:var(--mute); margin-top:2px; font-size:11px; }
+  .sw { position:relative; width:44px; height:24px; border-radius:12px; background:#cfd4dc; border:0; cursor:pointer; transition:.15s; padding:0; }
+  .sw::after { content:""; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:#fff;
+               box-shadow:0 1px 2px #0003; transition:.15s; }
+  .sw.on { background:var(--blue); }
+  .sw.on::after { left:22px; }
+  .lang { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px; }
+  label { font-size:11px; color:var(--mute); font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
+  select { width:100%; margin-top:6px; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fff;
+           font:inherit; color:var(--ink); }
+  select:focus { outline:2px solid #2F6FC933; border-color:var(--blue); }
+  .eng { margin-top:16px; }
+  .seg { display:grid; grid-template-columns:1fr 1fr; margin-top:6px; padding:3px; background:var(--soft); border-radius:9px; }
+  .seg button { border:0; background:transparent; padding:7px; border-radius:7px; font:inherit; color:var(--mute); cursor:pointer; }
+  .seg button.sel { background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 2px #0002; }
+  #note { margin-top:12px; min-height:16px; font-size:11px; color:var(--mute); }
+  #note.err { color:#b3261e; }
+  footer { padding:10px 16px; border-top:1px solid var(--line); color:var(--mute); font-size:11px; display:flex; justify-content:space-between; }
+  .spin { width:11px; height:11px; border:2px solid #d5d9e0; border-top-color:var(--orange); border-radius:50%;
+          animation:r .7s linear infinite; display:none; }
+  .spin.show { display:inline-block; }
+  @keyframes r { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="">
+    <div><b>Intact Translate</b><span>Words only. Page stays intact.</span></div>
+  </header>
+  <main>
+    <div class="row">
+      <div><strong id="state">Off</strong><small><i class="spin" id="spin"></i><span id="sub">Click to translate this page</span></small></div>
+      <button class="sw" id="sw" aria-label="Turn translation on or off"></button>
+    </div>
+    <div class="lang">
+      <div><label for="src">From</label><select id="src"></select></div>
+      <div><label for="lang">To</label><select id="lang"></select></div>
+    </div>
+    <div class="eng">
+      <label>Engine</label>
+      <div class="seg">
+        <button id="e-online">Online</button>
+        <button id="e-device">On-device</button>
+      </div>
+    </div>
+    <div id="note"></div>
+  </main>
+  <footer><span>Shortcut: Option+T</span><span>No reload needed</span></footer>
+  <script src="popup.js"></script>
+</body>
+</html>
