@@ -346,9 +346,9 @@
     try {
       let host = window === window.top ? location.hostname : "";
       if (!host) host = await chrome.runtime.sendMessage({ type: "host" });
-      const { sites = {} } = await chrome.storage.local.get("sites");
+      const { alwaysSites = {} } = await chrome.storage.local.get("alwaysSites");
       if (dead) return;
-      if (host && sites[host]) {
+      if (host && alwaysSites[host]) {
         if (!on) start();
         else status({ on: true });
       } else if (on) {

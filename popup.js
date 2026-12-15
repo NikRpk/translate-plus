@@ -6,8 +6,8 @@ const LANGS = [
   ["zh-CN", "Chinese (Simplified)"], ["zh-TW", "Chinese (Traditional)"], ["ko", "Korean"],
 ];
 const $ = (id) => document.getElementById(id);
-const src = $("src"), lang = $("lang"), sw = $("sw"), note = $("note");
-let tabId, on = false, busy = 0, pct = 0, engine = "online";
+const src = $("src"), lang = $("lang"), sw = $("sw"), alwaysEl = $("always"), note = $("note");
+let tabId, on = false, busy = 0, pct = 0, always = false, host = "", engine = "online";
 let seq = 0, busyAction = 0;
 
 src.innerHTML = '<option value="auto">Detect language</option>' + LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join("");
@@ -18,7 +18,15 @@ function paint(used, err) {
   sw.className = "sw" + (on ? " on" : "");
   $("state").textContent = on ? "Translation on" : "Translation off";
   $("spin").className = "spin" + (showBusy ? " show" : "");
-  $("sub").textContent = showBusy ? (pct > 0 ? `Translating... ${pct}%` : "Translating...") : on ? "This site stays translated" : "Click to translate this page";
+  $("sub").textContent = showBusy
+    ? (pct > 0 ? `Translating... ${pct}%` : "Translating...")
+    : on
+      ? (always ? "Always on for this site" : "On for this page only")
+      : "Click to translate this page";
+  alwaysEl.checked = always;
+  alwaysEl.disabled = !host;
+  $("always-wrap").className = "always" + (host ? "" : " dis");
+  $("host-label").textContent = host || "this site";
   $("e-online").className = engine === "online" ? "sel" : "";
   $("e-device").className = engine === "device" ? "sel" : "";
   if (on && engine === "device" && used === "fallback")
@@ -38,6 +46,8 @@ async function poll() {
   on = !!r.on;
   busy = r.busy || 0;
   pct = r.pct || 0;
+  always = !!r.always;
+  if (typeof r.host === "string") host = r.host;
   if (r.unreachable) show("Reload this page once. It cannot be reached yet.", true);
   else if (note.className === "err" && note.textContent.startsWith("Reload this page")) show("");
   paint(r.used, r.err);
@@ -95,6 +105,25 @@ sw.onclick = async () => {
     paint();
     if (on && engine === "device") await prepareDevice();
     await chrome.runtime.sendMessage({ type: "setTab", tabId, on });
+  } finally {
+    busyAction--;
+    await poll();
+  }
+};
+
+alwaysEl.onchange = async () => {
+  seq++;
+  busyAction++;
+  try {
+    always = alwaysEl.checked;
+    paint();
+    await chrome.runtime.sendMessage({ type: "setAlways", tabId, always });
+    if (always && !on) {
+      on = true;
+      paint();
+      if (engine === "device") await prepareDevice();
+      await chrome.runtime.sendMessage({ type: "setTab", tabId, on: true });
+    }
   } finally {
     busyAction--;
     await poll();

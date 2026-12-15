@@ -194,26 +194,24 @@ async function queryState(tabId) {
 }
 
 async function getState(tabId) {
+  const h = await hostOf(tabId);
+  const { alwaysSites = {} } = await chrome.storage.local.get("alwaysSites");
+  const always = Boolean(h && alwaysSites[h]);
   try {
-    return await queryState(tabId);
+    const r = await queryState(tabId);
+    return { ...r, host: h, always };
   } catch (e) {
     if (await ensureContent(tabId)) {
       try {
-        return await queryState(tabId);
+        const r = await queryState(tabId);
+        return { ...r, host: h, always };
       } catch (e2) {}
     }
-    return { on: false, unreachable: true };
+    return { on: false, unreachable: true, host: h, always };
   }
 }
 
 async function setTab(tabId, on) {
-  const h = await hostOf(tabId);
-  if (h) {
-    const { sites = {} } = await chrome.storage.local.get("sites");
-    if (on) sites[h] = 1;
-    else delete sites[h];
-    await chrome.storage.local.set({ sites });
-  }
   if (!on) {
     abortTab(tabId);
     const t = (tabs[tabId] = tabs[tabId] || { on: false, busy: 0, pct: 0, err: "" });
@@ -232,6 +230,16 @@ async function setTab(tabId, on) {
       } catch (e2) {}
     }
   }
+}
+
+async function setAlways(tabId, always) {
+  const h = await hostOf(tabId);
+  if (!h) return;
+  const { alwaysSites = {} } = await chrome.storage.local.get("alwaysSites");
+  if (always) alwaysSites[h] = 1;
+  else delete alwaysSites[h];
+  await chrome.storage.local.set({ alwaysSites });
+  await chrome.storage.local.remove("sites");
 }
 
 chrome.runtime.onMessage.addListener((m, sender, send) => {
@@ -282,6 +290,14 @@ chrome.runtime.onMessage.addListener((m, sender, send) => {
     setTab(m.tabId, m.on).then(() => send({ ok: true }));
     return true;
   }
+  if (m.type === "setAlways") {
+    setAlways(m.tabId, !!m.always).then(() => send({ ok: true }));
+    return true;
+  }
+});
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.remove("sites").catch(() => {});
 });
 
 chrome.tabs.onUpdated.addListener((id, info) => {
