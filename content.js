@@ -344,11 +344,9 @@
   async function syncWithSite() {
     if (dead) return;
     try {
-      let host = window === window.top ? location.hostname : "";
-      if (!host) host = await chrome.runtime.sendMessage({ type: "host" });
-      const { alwaysSites = {} } = await chrome.storage.local.get("alwaysSites");
-      if (dead) return;
-      if (host && alwaysSites[host]) {
+      const r = await chrome.runtime.sendMessage({ type: "siteState" });
+      if (dead || !r) return;
+      if (r.on) {
         if (!on) start();
         else status({ on: true });
       } else if (on) {

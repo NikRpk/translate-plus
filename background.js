@@ -157,10 +157,19 @@ function badge(tabId) {
   }
 }
 
-async function hostOf(tabId) {
+function baseUrlOf(url) {
+  try {
+    const u = new URL(url);
+    return /^https?:$/.test(u.protocol) ? u.origin : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+async function tabBaseUrl(tabId) {
   try {
     const t = await chrome.tabs.get(tabId);
-    return t.url ? new URL(t.url).hostname : "";
+    return baseUrlOf(t.url);
   } catch (e) {
     return "";
   }
@@ -194,24 +203,26 @@ async function queryState(tabId) {
 }
 
 async function getState(tabId) {
-  const h = await hostOf(tabId);
-  const { alwaysSites = {} } = await chrome.storage.local.get("alwaysSites");
-  const always = Boolean(h && alwaysSites[h]);
   try {
-    const r = await queryState(tabId);
-    return { ...r, host: h, always };
+    return await queryState(tabId);
   } catch (e) {
     if (await ensureContent(tabId)) {
       try {
-        const r = await queryState(tabId);
-        return { ...r, host: h, always };
+        return await queryState(tabId);
       } catch (e2) {}
     }
-    return { on: false, unreachable: true, host: h, always };
+    return { on: false, unreachable: true };
   }
 }
 
 async function setTab(tabId, on) {
+  const base = await tabBaseUrl(tabId);
+  if (base) {
+    const { sessionSites = {} } = await chrome.storage.session.get("sessionSites");
+    if (on) sessionSites[base] = 1;
+    else delete sessionSites[base];
+    await chrome.storage.session.set({ sessionSites });
+  }
   if (!on) {
     abortTab(tabId);
     const t = (tabs[tabId] = tabs[tabId] || { on: false, busy: 0, pct: 0, err: "" });
@@ -232,24 +243,17 @@ async function setTab(tabId, on) {
   }
 }
 
-async function setAlways(tabId, always) {
-  const h = await hostOf(tabId);
-  if (!h) return;
-  const { alwaysSites = {} } = await chrome.storage.local.get("alwaysSites");
-  if (always) alwaysSites[h] = 1;
-  else delete alwaysSites[h];
-  await chrome.storage.local.set({ alwaysSites });
-  await chrome.storage.local.remove("sites");
-}
-
 chrome.runtime.onMessage.addListener((m, sender, send) => {
   if (m.type === "tr") {
     translateMany(m.texts, m.target, m.src, sender.tab?.id).then(send);
     return true;
   }
-  if (m.type === "host") {
-    try { send(new URL(sender.tab.url).hostname); } catch (e) { send(""); }
-    return false;
+  if (m.type === "siteState") {
+    const base = baseUrlOf(sender.tab?.url);
+    chrome.storage.session.get("sessionSites").then(({ sessionSites = {} }) => {
+      send({ on: Boolean(base && sessionSites[base]) });
+    });
+    return true;
   }
   if (m.type === "status" && sender.tab) {
     const id = sender.tab.id;
@@ -290,14 +294,13 @@ chrome.runtime.onMessage.addListener((m, sender, send) => {
     setTab(m.tabId, m.on).then(() => send({ ok: true }));
     return true;
   }
-  if (m.type === "setAlways") {
-    setAlways(m.tabId, !!m.always).then(() => send({ ok: true }));
-    return true;
-  }
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.storage.local.remove("sites").catch(() => {});
+  chrome.storage.local.remove(["sites", "alwaysSites"]).catch(() => {});
+});
+chrome.runtime.onStartup.addListener(() => {
+  chrome.storage.local.remove(["sites", "alwaysSites"]).catch(() => {});
 });
 
 chrome.tabs.onUpdated.addListener((id, info) => {

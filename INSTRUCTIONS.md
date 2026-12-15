@@ -20,7 +20,7 @@ If you change the files later, click the reload arrow on the extension card. The
 - **To**: the language you want.
 - The icon shows **...** (orange) while it translates and **ON** (green) when done.
 - Switch off to get the original words back. No reload.
-- Translation is **off by default** on every new page. Check **Always translate this site** only if you want future pages on that site to translate automatically.
+- Translation is **off by default**. Once you turn it on for a page, any newly opened pages with the same base URL stay translated for the current browser session, and everything resets to off when you close the browser.
 
 Engine "On-device" is greyed out on this Mac. Your company's Chrome settings hide it. Only IT (Information Technology) can change that.
 

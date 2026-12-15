@@ -13,7 +13,7 @@ Built-in browser translators often rewrite or replace DOM elements, which can br
 - **Non-destructive DOM updates**: Leaves element hierarchy, classes, scripts, and event handlers untouched.
 - **Instant toggle (no reload)**: Turn translation on/off from the popup or with `Option+T` (`Alt+T`).
 - **Dynamic content support**: Uses a `MutationObserver` to translate menus, modals, and lazily loaded text.
-- **Off by default (per-page)**: Translates only the active page unless you explicitly check **Always translate this site**.
+- **Session-scoped site memory**: Off by default when the browser opens. Once enabled on a page, newly opened pages sharing the same base URL (`origin`) also translate automatically—and reset to off when the browser closes.
 - **Dual engine support**:
   - **Online**: Uses `translate.googleapis.com` via the background service worker with in-memory caching.
   - **On-device** (Chrome 138+ when enabled): Uses Chrome's built-in `Translator` and `LanguageDetector` APIs via a main-world bridge (`bridge.js`), with automatic fallback if unavailable.

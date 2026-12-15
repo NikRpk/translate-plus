@@ -20,13 +20,7 @@
                box-shadow:0 1px 2px #0003; transition:.15s; }
   .sw.on { background:var(--blue); }
   .sw.on::after { left:22px; }
-  .always { display:flex; align-items:center; gap:8px; margin-top:10px; padding:0 2px; font-size:12px;
-            color:var(--mute); text-transform:none; letter-spacing:0; font-weight:400; cursor:pointer; }
-  .always input { margin:0; accent-color:var(--blue); cursor:pointer; flex:none; }
-  .always span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .always b { color:var(--ink); font-weight:600; }
-  .always.dis { opacity:.5; cursor:default; }
-  .lang { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+  .lang { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:16px; }
   label { font-size:11px; color:var(--mute); font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
   select { width:100%; margin-top:6px; padding:8px; border:1px solid var(--line); border-radius:8px; background:#fff;
            font:inherit; color:var(--ink); }
@@ -54,10 +48,6 @@
       <div><strong id="state">Off</strong><small><i class="spin" id="spin"></i><span id="sub">Click to translate this page</span></small></div>
       <button class="sw" id="sw" aria-label="Turn translation on or off"></button>
     </div>
-    <label class="always" id="always-wrap">
-      <input type="checkbox" id="always">
-      <span>Always translate <b id="host-label">this site</b></span>
-    </label>
     <div class="lang">
       <div><label for="src">From</label><select id="src"></select></div>
       <div><label for="lang">To</label><select id="lang"></select></div>
